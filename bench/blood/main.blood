@@ -17,14 +17,8 @@ fn run(task: str, size: u64, data: [u8]) needs { std.sys.Stdio } fails { std.sys
     let ns = measure(|| {
         for n in 0..count { std.hash.blake3(data[n * size..(n + 1) * size])[0].black_box() }
     }) / count
-    let digest = hex(std.hash.blake3(data[(count - 1) * size..count * size]))
+    let digest = std.text.to_hex(std.hash.blake3(data[(count - 1) * size..count * size]).to_vec())
     std.sys.Stdio.write_out("${task}\t${ns}\t${digest}\n")?
-}
-
-fn hex(hash: [u8; 32]) -> Vec<u8> {
-    let output: Vec<u8> = []
-    for byte in hash { output.push_hex(byte.to_u64(), 2, .Lower) }
-    output
 }
 
 fn measure(call: || -> ()) -> u64 {

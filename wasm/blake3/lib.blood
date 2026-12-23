@@ -52,7 +52,7 @@ pub fn update(mut state: [u32], mut block: [u8], src: [u8]) {
         at += 16 * CHUNK
     }
     while src.len() - at > 4 * CHUNK {
-        let cvs = leaves(key, src, at, 4, chunk, flags)
+        let cvs = leaves(key, src, at, chunk, flags)
         if chunk & 3 == 0 {
             let left = parent(key, lane(cvs, 0), lane(cvs, 1), flags)
             let right = parent(key, lane(cvs, 2), lane(cvs, 3), flags)
@@ -64,24 +64,26 @@ pub fn update(mut state: [u32], mut block: [u8], src: [u8]) {
         at += 4 * CHUNK
     }
     let count = (src.len() - at - 1) / CHUNK
-    if count == 3 {
-        let cvs = leaves(key, src, at, 3, chunk, flags)
-        for i in 0..3 { push(mut state, lane(cvs, i), chunk + i, 0) }
+    let last = at + count * CHUNK
+    let full = (src.len() - last - 1) / BLOCK
+    let cv = key
+    // Below this, single blocks are faster than four at once with empty lanes.
+    if count * 16 + full > 36 {
+        let cvs = tail(key, src[at..src.len()], count, full, chunk, flags, mut cv)
+        for i in 0..count { push(mut state, lane(cvs, i), chunk + i, 0) }
     } else {
         for i in 0..count {
             let from = at + i * CHUNK
             push(mut state, blocks(key, src[from..from + CHUNK], 0, chunk + i, flags), chunk + i, 0)
         }
+        cv = blocks(key, src[last..last + full * BLOCK], 0, chunk + count, flags)
     }
     chunk += count
-    at += count * CHUNK
     state[LOW] = chunk.to_u32()
     state[HIGH] = (chunk >> 32).to_u32()
-    let rest = src.len() - at
-    let full = (rest - 1) / BLOCK
-    save(mut state, CV, blocks(key, src[at..at + full * BLOCK], 0, chunk, flags))
     state[BLOCKS] = full.to_u32()
-    keep(mut state, mut block, src[at + full * BLOCK..src.len()])
+    save(mut state, CV, cv)
+    keep(mut state, mut block, src[last + full * BLOCK..src.len()])
 }
 
 /// Writes output bytes, starting at output block `from`, and leaves the state as it is.
@@ -162,44 +164,73 @@ fn blocks(start: [u32; 8], src: [u8], from: u64, chunk: u64, flags: u32) -> [u32
 
 fn sixteen(key: [u32; 8], src: [u8], at: u64, chunk: u64, flags: u32) -> [u32; 8] {
     let low = parents(key,
-        leaves(key, src, at, 4, chunk, flags),
-        leaves(key, src, at + 4 * CHUNK, 4, chunk + 4, flags), flags)
+        leaves(key, src, at, chunk, flags),
+        leaves(key, src, at + 4 * CHUNK, chunk + 4, flags), flags)
     let high = parents(key,
-        leaves(key, src, at + 8 * CHUNK, 4, chunk + 8, flags),
-        leaves(key, src, at + 12 * CHUNK, 4, chunk + 12, flags), flags)
+        leaves(key, src, at + 8 * CHUNK, chunk + 8, flags),
+        leaves(key, src, at + 12 * CHUNK, chunk + 12, flags), flags)
     let cvs = parents(key, low, high, flags)
     parent(key, parent(key, lane(cvs, 0), lane(cvs, 1), flags), parent(key, lane(cvs, 2), lane(cvs, 3), flags), flags)
 }
 
-/// The chaining values of 3 or 4 whole chunks, one in each lane. With 3, the last lane is junk.
-@overflow(wrap)
-fn leaves(key: [u32; 8], src: [u8], at: u64, count: u64, chunk: u64, flags: u32) -> [simd<u32, 4>; 8] {
-    let win = src[at..at + count * CHUNK]
-    let last = (count - 1) * CHUNK
+/// The chaining values of four whole chunks, one in each lane.
+fn leaves(key: [u32; 8], src: [u8], at: u64, chunk: u64, flags: u32) -> [simd<u32, 4>; 8] {
+    let win = src[at..at + 4 * CHUNK]
     let cv = splat(key)
-    let low = std.simd.u32x4.from_array([chunk.to_u32(), (chunk + 1).to_u32(), (chunk + 2).to_u32(), (chunk + 3).to_u32()])
-    let high = std.simd.u32x4.from_array([
+    let low = low4(chunk)
+    let high = high4(chunk)
+    for i in 0..16 { cv = step(cv, win, i, 2 * CHUNK, 3 * CHUNK, low, high, flags) }
+    cv
+}
+
+/// The chaining values of the first `count` chunks (2 or 3). The next lane has the last chunk, which
+/// ends after `full` blocks, and `cv` gets its value. Lanes without data repeat the first one.
+fn tail(key: [u32; 8], src: [u8], count: u64, full: u64, chunk: u64, flags: u32, mut cv: [u32; 8]) -> [simd<u32, 4>; 8] {
+    let cvs = splat(key)
+    let low = low4(chunk)
+    let high = high4(chunk)
+    for i in 0..16 {
+        if i == full { cv = lane(cvs, count) }
+        let c = if count > 2 || i < full { 2 * CHUNK } else { 0 }
+        let d = if count > 2 && i < full { 3 * CHUNK } else { 0 }
+        cvs = step(cvs, src, i, c, d, low, high, flags)
+    }
+    cvs
+}
+
+@overflow(wrap)
+fn low4(chunk: u64) -> simd<u32, 4> {
+    std.simd.u32x4.from_array([chunk.to_u32(), (chunk + 1).to_u32(), (chunk + 2).to_u32(), (chunk + 3).to_u32()])
+}
+
+@overflow(wrap)
+fn high4(chunk: u64) -> simd<u32, 4> {
+    std.simd.u32x4.from_array([
         (chunk >> 32).to_u32(), ((chunk + 1) >> 32).to_u32(), ((chunk + 2) >> 32).to_u32(), ((chunk + 3) >> 32).to_u32(),
     ])
-    for i in 0..16 {
-        let mode = flags | if i == 0 { CHUNK_START } else if i == 15 { CHUNK_END } else { 0 }
-        let a = rows(win, i * BLOCK, last)
-        let b = rows(win, i * BLOCK + 16, last)
-        let c = rows(win, i * BLOCK + 32, last)
-        let d = rows(win, i * BLOCK + 48, last)
-        cv = compress4(cv, [
-            a[0], a[1], a[2], a[3], b[0], b[1], b[2], b[3],
-            c[0], c[1], c[2], c[3], d[0], d[1], d[2], d[3],
-        ], low, high, mode)
-    }
-    cv
+}
+
+/// Compresses block `i` of four chunks. The last two are `c` and `d` bytes after the first.
+@inline(always)
+fn step(
+    cv: [simd<u32, 4>; 8], src: [u8], i: u64, c: u64, d: u64, low: simd<u32, 4>, high: simd<u32, 4>, flags: u32,
+) -> [simd<u32, 4>; 8] {
+    let mode = flags | if i == 0 { CHUNK_START } else if i == 15 { CHUNK_END } else { 0 }
+    let x = rows(src, i * BLOCK, c, d)
+    let y = rows(src, i * BLOCK + 16, c, d)
+    let z = rows(src, i * BLOCK + 32, c, d)
+    let w = rows(src, i * BLOCK + 48, c, d)
+    compress4(cv, [
+        x[0], x[1], x[2], x[3], y[0], y[1], y[2], y[3],
+        z[0], z[1], z[2], z[3], w[0], w[1], w[2], w[3],
+    ], low, high, mode)
 }
 
 /// The same 16 bytes of four chunks, turned so that each row has one word of every chunk.
 @inline(always)
-fn rows(src: [u8], at: u64, last: u64) -> [simd<u32, 4>; 4] {
+fn rows(src: [u8], at: u64, c: u64, d: u64) -> [simd<u32, 4>; 4] {
     turn(std.simd.u32x4.load(src, at), std.simd.u32x4.load(src, at + CHUNK),
-        std.simd.u32x4.load(src, at + 2 * CHUNK), std.simd.u32x4.load(src, at + last))
+        std.simd.u32x4.load(src, at + c), std.simd.u32x4.load(src, at + d))
 }
 
 @inline(always)

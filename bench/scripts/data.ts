@@ -6,4 +6,5 @@ const ROOT = join(import.meta.dir, "..");
 let file = Bun.file(
   join(ROOT, "node_modules/playwright-core/lib/coreBundle.js"),
 );
-await Bun.write(join(ROOT, "out/data.bin"), file.slice(0, 1024 * 1024));
+let bytes = await file.bytes();
+await Bun.write(join(ROOT, "out/data.bin"), bytes.subarray(0, 1024 * 1024));
