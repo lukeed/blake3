@@ -32,7 +32,7 @@ One plain hash with a 32-byte output, for inputs of 64 B, 1 KB, 4 KB, 16 KB & 1 
 ## How
 
 - Every program hashes the same slices, and the runner checks that they all get the same hash.
-- A time covers one pass over up to 4096 slices, divided by the count. It's the median of at least 7 passes and 400 ms, after a 200 ms warm-up.
+- A time covers one pass over up to 4096 slices, divided by the count. It's the median of at least 7 passes and 400 ms, after a 200 ms warm-up. In JavaScript, each sample repeats the pass for about 5 ms, because browser clocks are coarse.
 - That happens three times for each program, in turn. The lowest median wins.
 - Programs run one at a time, on one thread.
 

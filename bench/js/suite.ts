@@ -70,19 +70,28 @@ export async function run(input: Input): Promise<Row[]> {
   return rows;
 }
 
-/** The median of at least 7 runs and 400 ms, after a 200 ms warm-up. */
+/**
+ * The median of at least 7 samples and 400 ms, after a 200 ms warm-up. Each
+ * sample takes about 5 ms, because a browser's clock is only good to 0.1 ms.
+ */
 async function time(now: () => Promise<number>, call: () => Promise<void>) {
   let start = await now();
-  do await call();
-  while ((await now()) - start < 200);
+  let calls = 0;
+  let warm = 0;
+  while (warm < 200) {
+    await call();
+    calls++;
+    warm = (await now()) - start;
+  }
+  let repeat = Math.ceil((calls * 5) / warm);
   let samples: number[] = [];
   let total = 0;
-  while (samples.length < 7 || (total < 400 && samples.length < 1000)) {
+  while (samples.length < 7 || total < 400) {
     let from = await now();
-    await call();
+    for (let n = 0; n < repeat; n++) await call();
     let ms = (await now()) - from;
-    samples.push(ms);
     total += ms;
+    samples.push(ms / repeat);
   }
   return samples.sort((a, b) => a - b)[samples.length >> 1];
 }
