@@ -23,7 +23,7 @@ let digest = blake3.hash(new TextEncoder().encode("hello"));
 digest.toHex(); // "ea8f163db38682925e4491c5e58d4bb3506ef8c14eb78a86e908c5624a67200f"
 ```
 
-Only `init` is async. Create one instance and reuse it.
+Only `init` is async. Create one instance and reuse it. The WebAssembly is 34 KB, or 12 KB gzipped.
 
 ### Loading WebAssembly
 
@@ -82,6 +82,22 @@ Use as many hashers as you like. There's nothing to free.
 - Keys stay in WebAssembly memory after a call. They aren't wiped.
 - Compare secret hashes with a constant-time function, e.g. `timingSafeEqual` in Node.
 - Your runtime must support WebAssembly SIMD.
+
+## Benchmarks
+
+Time for one hash in Chromium 153 on an AMD EPYC 9V45:
+
+| Input | **@lukeed/blake3** | blake3-jit | @noble/hashes | blake3-wasm | hash-wasm |
+| ----- | -----------------: | ---------: | ------------: | ----------: | --------: |
+| 64 B  |         **122 ns** |     146 ns |        146 ns |      269 ns |    220 ns |
+| 1 KB  |         **1.1 µs** |     1.1 µs |        1.2 µs |      1.3 µs |    1.2 µs |
+| 4 KB  |         **2.7 µs** |     3.1 µs |        5.9 µs |      4.3 µs |    4.3 µs |
+| 16 KB |         **9.4 µs** |    10.9 µs |       20.3 µs |     17.2 µs |   17.2 µs |
+| 1 MB  |         **600 µs** |     700 µs |       1200 µs |     1100 µs |   1100 µs |
+
+Two caveats. In Bun it's slower than most of these: 1 MB takes 2.2 ms, and `@noble/hashes` takes 1.2 ms there without any WebAssembly. And if you only need _a_ secure hash of large files, the built-in SHA-256 is about as fast.
+
+There's more in [`bench/`](bench/readme.md), with Node, Bun, `workerd`, and native Rust, Go, Zig & Blood.
 
 ## Build
 
