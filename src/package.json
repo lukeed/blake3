@@ -22,7 +22,13 @@
     },
     "./package.json": "./package.json"
   },
-  "keywords": ["blake3", "hash", "keyed", "wasm", "xof"],
+  "keywords": [
+    "blake3",
+    "hash",
+    "keyed",
+    "wasm",
+    "xof"
+  ],
   "imports": {
     "#blake3": {
       "workerd": "./blake3.source.js",
