@@ -1,0 +1,324 @@
+namespace blake3
+
+pub const IV: [u32; 8] = [
+    0x6a09e667, 0xbb67ae85, 0x3c6ef372, 0xa54ff53a, 0x510e527f, 0x9b05688c, 0x1f83d9ab, 0x5be0cd19,
+]
+const BLOCK: u64 = 64
+const BLOCK32: u32 = 64
+const CHUNK: u64 = 1024
+
+const CHUNK_START: u32 = 1
+const CHUNK_END: u32 = 2
+const PARENT: u32 = 4
+const ROOT: u32 = 8
+
+/// The state is an array of words that the host keeps. Each constant is an offset in it.
+const KEY: u64 = 0
+const CV: u64 = 8
+const LENGTH: u64 = 16
+const BLOCKS: u64 = 17
+const LOW: u64 = 18
+const HIGH: u64 = 19
+const FLAGS: u64 = 20
+const DEPTH: u64 = 21
+const STACK: u64 = 24
+
+/// Starts a hash. `key` is 32 bytes, or empty for the plain hash.
+@export("start")
+pub fn start(mut state: [u32], key: [u8], flags: u32) {
+    for i in 0..8 {
+        let word = if key.len() == 32 { std.bytes.load_u32_le(key, i * 4) } else { IV[i] }
+        state[KEY + i] = word
+        state[CV + i] = word
+    }
+    for i in LENGTH..STACK { state[i] = 0 }
+    state[FLAGS] = flags
+}
+
+/// Adds `src`. The last block stays in `block`, because only `finish` knows that it is the last.
+@export("update")
+pub fn update(mut state: [u32], mut block: [u8], src: [u8]) {
+    let at: u64 = 0
+    if state[LENGTH] > 0 || state[BLOCKS] > 0 {
+        at = fill(mut state, mut block, src)
+        if at == src.len() { return }
+    }
+    let key = words(state, KEY)
+    let flags = state[FLAGS]
+    let chunk = counter(state)
+    while src.len() - at > 16 * CHUNK && chunk & 15 == 0 {
+        push(mut state, sixteen(key, src, at, chunk, flags), chunk, 4)
+        chunk += 16
+        at += 16 * CHUNK
+    }
+    while src.len() - at > 4 * CHUNK {
+        let cvs = leaves(key, src, at, 4, chunk, flags)
+        if chunk & 3 == 0 {
+            let left = parent(key, lane(cvs, 0), lane(cvs, 1), flags)
+            let right = parent(key, lane(cvs, 2), lane(cvs, 3), flags)
+            push(mut state, parent(key, left, right, flags), chunk, 2)
+        } else {
+            for i in 0..4 { push(mut state, lane(cvs, i), chunk + i, 0) }
+        }
+        chunk += 4
+        at += 4 * CHUNK
+    }
+    let count = (src.len() - at - 1) / CHUNK
+    if count == 3 {
+        let cvs = leaves(key, src, at, 3, chunk, flags)
+        for i in 0..3 { push(mut state, lane(cvs, i), chunk + i, 0) }
+    } else {
+        for i in 0..count {
+            let from = at + i * CHUNK
+            push(mut state, blocks(key, src[from..from + CHUNK], 0, chunk + i, flags), chunk + i, 0)
+        }
+    }
+    chunk += count
+    at += count * CHUNK
+    state[LOW] = chunk.to_u32()
+    state[HIGH] = (chunk >> 32).to_u32()
+    let rest = src.len() - at
+    let full = (rest - 1) / BLOCK
+    save(mut state, CV, blocks(key, src[at..at + full * BLOCK], 0, chunk, flags))
+    state[BLOCKS] = full.to_u32()
+    keep(mut state, mut block, src[at + full * BLOCK..src.len()])
+}
+
+/// Writes output bytes, starting at output block `from`, and leaves the state as it is.
+@export("finish")
+pub fn finish(state: [u32], block: [u8], mut out: [u8], from: u32) {
+    let key = words(state, KEY)
+    let flags = state[FLAGS]
+    let length = state[LENGTH]
+    let cv = words(state, CV)
+    let m = load(block[0..length.to_u64()])
+    let chunk = counter(state)
+    let mode = flags | CHUNK_END | if state[BLOCKS] == 0 { CHUNK_START } else { 0 }
+    let depth = state[DEPTH].to_u64()
+    while depth > 0 {
+        depth -= 1
+        m = join(words(state, STACK + depth * 8), first(compress(cv, m, chunk, length, mode)))
+        cv = key
+        chunk = 0
+        length = BLOCK32
+        mode = flags | PARENT
+    }
+    root(cv, m, length, mode, from.to_u64(), mut out)
+}
+
+/// The plain hash of at most one chunk, without a state.
+@export("small")
+pub fn small(src: [u8], mut out: [u8]) {
+    let full = if src.len() == 0 { 0 } else { (src.len() - 1) / BLOCK }
+    let cv = blocks(IV, src[0..full * BLOCK], 0, 0, 0)
+    let rest = src[full * BLOCK..src.len()]
+    let mode = CHUNK_END | if full == 0 { CHUNK_START } else { 0 }
+    root(cv, load(rest), rest.len().to_u32(), mode, 0, mut out)
+}
+
+/// Ends the chunk that is in progress, or as much of it as `src` has. Returns the bytes used.
+fn fill(mut state: [u32], mut block: [u8], src: [u8]) -> u64 {
+    let length = state[LENGTH].to_u64()
+    let take = least(BLOCK - length, src.len())
+    for i in 0..take { block[length + i] = src[i] }
+    state[LENGTH] = (length + take).to_u32()
+    if take == src.len() { return take }
+    let key = words(state, KEY)
+    let flags = state[FLAGS]
+    let chunk = counter(state)
+    let done = state[BLOCKS].to_u64()
+    let cv = blocks(words(state, CV), block[0..BLOCK], done, chunk, flags)
+    done += 1
+    let full = least((src.len() - take - 1) / BLOCK, CHUNK / BLOCK - done)
+    let at = take + full * BLOCK
+    cv = blocks(cv, src[take..at], done, chunk, flags)
+    done += full
+    if done == CHUNK / BLOCK {
+        push(mut state, cv, chunk, 0)
+        chunk += 1
+        state[LOW] = chunk.to_u32()
+        state[HIGH] = (chunk >> 32).to_u32()
+        state[BLOCKS] = 0
+        state[LENGTH] = 0
+        save(mut state, CV, key)
+        return at
+    }
+    save(mut state, CV, cv)
+    state[BLOCKS] = done.to_u32()
+    keep(mut state, mut block, src[at..src.len()])
+    src.len()
+}
+
+/// Compresses the whole blocks of `src`, the first of which is block number `from` of its chunk.
+fn blocks(start: [u32; 8], src: [u8], from: u64, chunk: u64, flags: u32) -> [u32; 8] {
+    let cv = start
+    for i in 0..src.len() / BLOCK {
+        let n = from + i
+        let mode = flags | if n == 0 { CHUNK_START } else if n == 15 { CHUNK_END } else { 0 }
+        cv = first(compress(cv, load(src[i * BLOCK..(i + 1) * BLOCK]), chunk, BLOCK32, mode))
+    }
+    cv
+}
+
+fn sixteen(key: [u32; 8], src: [u8], at: u64, chunk: u64, flags: u32) -> [u32; 8] {
+    let low = parents(key,
+        leaves(key, src, at, 4, chunk, flags),
+        leaves(key, src, at + 4 * CHUNK, 4, chunk + 4, flags), flags)
+    let high = parents(key,
+        leaves(key, src, at + 8 * CHUNK, 4, chunk + 8, flags),
+        leaves(key, src, at + 12 * CHUNK, 4, chunk + 12, flags), flags)
+    let cvs = parents(key, low, high, flags)
+    parent(key, parent(key, lane(cvs, 0), lane(cvs, 1), flags), parent(key, lane(cvs, 2), lane(cvs, 3), flags), flags)
+}
+
+/// The chaining values of 3 or 4 whole chunks, one in each lane. With 3, the last lane is junk.
+@overflow(wrap)
+fn leaves(key: [u32; 8], src: [u8], at: u64, count: u64, chunk: u64, flags: u32) -> [simd<u32, 4>; 8] {
+    let win = src[at..at + count * CHUNK]
+    let last = (count - 1) * CHUNK
+    let cv = splat(key)
+    let low = std.simd.u32x4.from_array([chunk.to_u32(), (chunk + 1).to_u32(), (chunk + 2).to_u32(), (chunk + 3).to_u32()])
+    let high = std.simd.u32x4.from_array([
+        (chunk >> 32).to_u32(), ((chunk + 1) >> 32).to_u32(), ((chunk + 2) >> 32).to_u32(), ((chunk + 3) >> 32).to_u32(),
+    ])
+    for i in 0..16 {
+        let mode = flags | if i == 0 { CHUNK_START } else if i == 15 { CHUNK_END } else { 0 }
+        let a = rows(win, i * BLOCK, last)
+        let b = rows(win, i * BLOCK + 16, last)
+        let c = rows(win, i * BLOCK + 32, last)
+        let d = rows(win, i * BLOCK + 48, last)
+        cv = compress4(cv, [
+            a[0], a[1], a[2], a[3], b[0], b[1], b[2], b[3],
+            c[0], c[1], c[2], c[3], d[0], d[1], d[2], d[3],
+        ], low, high, mode)
+    }
+    cv
+}
+
+/// The same 16 bytes of four chunks, turned so that each row has one word of every chunk.
+@inline(always)
+fn rows(src: [u8], at: u64, last: u64) -> [simd<u32, 4>; 4] {
+    turn(std.simd.u32x4.load(src, at), std.simd.u32x4.load(src, at + CHUNK),
+        std.simd.u32x4.load(src, at + 2 * CHUNK), std.simd.u32x4.load(src, at + last))
+}
+
+@inline(always)
+fn turn(a: simd<u32, 4>, b: simd<u32, 4>, c: simd<u32, 4>, d: simd<u32, 4>) -> [simd<u32, 4>; 4] {
+    let p = zip(a, b, 0); let q = zip(c, d, 0); let r = zip(a, b, 2); let s = zip(c, d, 2)
+    [pair(p, q, 0), pair(p, q, 2), pair(r, s, 0), pair(r, s, 2)]
+}
+
+/// Lanes `i` and `i + 1` of both, interleaved.
+@inline(always)
+fn zip(a: simd<u32, 4>, b: simd<u32, 4>, i: u64) -> simd<u32, 4> {
+    let x = std.simd.u32x4.to_array(a); let y = std.simd.u32x4.to_array(b)
+    std.simd.u32x4.from_array([x[i], y[i], x[i + 1], y[i + 1]])
+}
+
+/// Lanes `i` and `i + 1` of `a`, then of `b`.
+@inline(always)
+fn pair(a: simd<u32, 4>, b: simd<u32, 4>, i: u64) -> simd<u32, 4> {
+    let x = std.simd.u32x4.to_array(a); let y = std.simd.u32x4.to_array(b)
+    std.simd.u32x4.from_array([x[i], x[i + 1], y[i], y[i + 1]])
+}
+
+/// Every second lane of `a`, then of `b`, from lane `i`.
+@inline(always)
+fn skip(a: simd<u32, 4>, b: simd<u32, 4>, i: u64) -> simd<u32, 4> {
+    let x = std.simd.u32x4.to_array(a); let y = std.simd.u32x4.to_array(b)
+    std.simd.u32x4.from_array([x[i], x[i + 2], y[i], y[i + 2]])
+}
+
+/// The parents of eight neighbours, in order.
+fn parents(key: [u32; 8], a: [simd<u32, 4>; 8], b: [simd<u32, 4>; 8], flags: u32) -> [simd<u32, 4>; 8] {
+    let m: [simd<u32, 4>; 16] = [std.simd.u32x4.splat(0); 16]
+    for i in 0..8 {
+        m[i] = skip(a[i], b[i], 0)
+        m[i + 8] = skip(a[i], b[i], 1)
+    }
+    let zero = std.simd.u32x4.splat(0)
+    compress4(splat(key), m, zero, zero, flags | PARENT)
+}
+
+fn parent(key: [u32; 8], left: [u32; 8], right: [u32; 8], flags: u32) -> [u32; 8] {
+    first(compress(key, join(left, right), 0, BLOCK32, flags | PARENT))
+}
+
+/// Adds a subtree of `1 << height` chunks that starts at `chunk`, and joins the ones it completes.
+fn push(mut state: [u32], subtree: [u32; 8], chunk: u64, height: u32) {
+    let key = words(state, KEY)
+    let flags = state[FLAGS]
+    let cv = subtree
+    let depth = state[DEPTH].to_u64()
+    let left = chunk >> height
+    while left & 1 == 1 {
+        depth -= 1
+        cv = parent(key, words(state, STACK + depth * 8), cv, flags)
+        left >>= 1
+    }
+    save(mut state, STACK + depth * 8, cv)
+    state[DEPTH] = (depth + 1).to_u32()
+}
+
+fn root(cv: [u32; 8], m: [u32; 16], length: u32, flags: u32, from: u64, mut out: [u8]) {
+    let at: u64 = 0
+    while at < out.len() {
+        let output = compress(cv, m, from + at / BLOCK, length, flags | ROOT)
+        for i in 0..least(out.len() - at, BLOCK) {
+            out[at + i] = ((output[i / 4] >> ((i & 3) * 8).to_u32()) & 255).to_u8()
+        }
+        at += BLOCK
+    }
+}
+
+/// The words of a block, with zeros after a short one.
+@inline(always)
+fn load(src: [u8]) -> [u32; 16] {
+    let m: [u32; 16] = [0; 16]
+    if src.len() == BLOCK {
+        for i in 0..16 { m[i] = std.bytes.load_u32_le(src, i * 4) }
+        return m
+    }
+    let full = src.len() / 4
+    for i in 0..full { m[i] = std.bytes.load_u32_le(src, i * 4) }
+    for i in full * 4..src.len() { m[full] = m[full] | (src[i].to_u32() << ((i & 3) * 8).to_u32()) }
+    m
+}
+
+fn keep(mut state: [u32], mut block: [u8], src: [u8]) {
+    for i in 0..src.len() { block[i] = src[i] }
+    state[LENGTH] = src.len().to_u32()
+}
+
+@inline(always)
+fn words(state: [u32], at: u64) -> [u32; 8] {
+    let w = state[at..at + 8]
+    [w[0], w[1], w[2], w[3], w[4], w[5], w[6], w[7]]
+}
+
+@inline(always)
+fn save(mut state: [u32], at: u64, cv: [u32; 8]) { for i in 0..8 { state[at + i] = cv[i] } }
+
+fn counter(state: [u32]) -> u64 { state[LOW].to_u64() | (state[HIGH].to_u64() << 32) }
+
+@inline(always)
+fn first(x: [u32; 16]) -> [u32; 8] { [x[0], x[1], x[2], x[3], x[4], x[5], x[6], x[7]] }
+
+@inline(always)
+fn join(a: [u32; 8], b: [u32; 8]) -> [u32; 16] {
+    [a[0], a[1], a[2], a[3], a[4], a[5], a[6], a[7], b[0], b[1], b[2], b[3], b[4], b[5], b[6], b[7]]
+}
+
+@inline(always)
+fn splat(cv: [u32; 8]) -> [simd<u32, 4>; 8] {
+    [std.simd.u32x4.splat(cv[0]), std.simd.u32x4.splat(cv[1]), std.simd.u32x4.splat(cv[2]), std.simd.u32x4.splat(cv[3]),
+     std.simd.u32x4.splat(cv[4]), std.simd.u32x4.splat(cv[5]), std.simd.u32x4.splat(cv[6]), std.simd.u32x4.splat(cv[7])]
+}
+
+@inline(always)
+fn lane(cvs: [simd<u32, 4>; 8], i: u64) -> [u32; 8] {
+    [std.simd.u32x4.lane(cvs[0], i), std.simd.u32x4.lane(cvs[1], i), std.simd.u32x4.lane(cvs[2], i), std.simd.u32x4.lane(cvs[3], i),
+     std.simd.u32x4.lane(cvs[4], i), std.simd.u32x4.lane(cvs[5], i), std.simd.u32x4.lane(cvs[6], i), std.simd.u32x4.lane(cvs[7], i)]
+}
+
+fn least(a: u64, b: u64) -> u64 { if a < b { a } else { b } }

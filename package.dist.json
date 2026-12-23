@@ -1,0 +1,35 @@
+{
+  "name": "@lukeed/blake3",
+  "version": "0.0.0",
+  "description": "Fast BLAKE3 hashing in WebAssembly, for browsers and edge runtimes.",
+  "type": "module",
+  "sideEffects": false,
+  "license": "MIT",
+  "repository": "lukeed/blake3",
+  "author": {
+    "name": "Luke Edwards",
+    "email": "luke.edwards05@gmail.com",
+    "url": "https://lukeed.com"
+  },
+  "exports": {
+    ".": {
+      "types": "./blake3.d.ts",
+      "default": "./blake3.js"
+    },
+    "./blake3.wasm": {
+      "types": "./wasm.d.ts",
+      "default": "./blake3.wasm"
+    },
+    "./package.json": "./package.json"
+  },
+  "keywords": ["blake3", "hash", "keyed", "wasm", "xof"],
+  "imports": {
+    "#blake3": {
+      "workerd": "./blake3.source.js",
+      "bun": "./blake3.file.js",
+      "deno": "./blake3.node.js",
+      "node": "./blake3.node.js",
+      "default": "./blake3.fetch.js"
+    }
+  }
+}

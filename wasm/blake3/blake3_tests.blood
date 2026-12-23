@@ -1,0 +1,19 @@
+namespace blake3
+
+test "matches the standard library" {
+    let data: Vec<u8> = []
+    for i in 0..40000u64 { data.push((i % 251).to_u8()) }
+    for size in [0u64, 1, 63, 64, 65, 1023, 1024, 1025, 2048, 3072, 4096, 4097, 16384, 16385, 20480, 40000] {
+        let state: [u32; 456] = [0; 456]
+        let block: [u8; 64] = [0; 64]
+        let out: [u8; 32] = [0; 32]
+        start(mut state, [], 0)
+        if size > 0 { update(mut state, mut block, data[0..size]) }
+        finish(state, block, mut out, 0)
+        assert out == std.hash.blake3(data[0..size])
+        if size <= 1024 {
+            small(data[0..size], mut out)
+            assert out == std.hash.blake3(data[0..size])
+        }
+    }
+}

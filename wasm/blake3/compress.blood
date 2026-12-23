@@ -1,0 +1,119 @@
+namespace blake3
+
+/// Compresses one block. The first 8 words are the next chaining value, and all 16 are root output.
+@overflow(wrap)
+fn compress(cv: [u32; 8], m: [u32; 16], counter: u64, length: u32, flags: u32) -> [u32; 16] {
+    let v0 = cv[0]; let v1 = cv[1]; let v2 = cv[2]; let v3 = cv[3]
+    let v4 = cv[4]; let v5 = cv[5]; let v6 = cv[6]; let v7 = cv[7]
+    let v8 = IV[0]; let v9 = IV[1]; let v10 = IV[2]; let v11 = IV[3]
+    let v12 = counter.to_u32(); let v13 = (counter >> 32).to_u32(); let v14 = length; let v15 = flags
+    round(mut v0, mut v1, mut v2, mut v3, mut v4, mut v5, mut v6, mut v7, mut v8, mut v9, mut v10, mut v11, mut v12, mut v13, mut v14, mut v15,
+        m[0], m[1], m[2], m[3], m[4], m[5], m[6], m[7], m[8], m[9], m[10], m[11], m[12], m[13], m[14], m[15])
+    round(mut v0, mut v1, mut v2, mut v3, mut v4, mut v5, mut v6, mut v7, mut v8, mut v9, mut v10, mut v11, mut v12, mut v13, mut v14, mut v15,
+        m[2], m[6], m[3], m[10], m[7], m[0], m[4], m[13], m[1], m[11], m[12], m[5], m[9], m[14], m[15], m[8])
+    round(mut v0, mut v1, mut v2, mut v3, mut v4, mut v5, mut v6, mut v7, mut v8, mut v9, mut v10, mut v11, mut v12, mut v13, mut v14, mut v15,
+        m[3], m[4], m[10], m[12], m[13], m[2], m[7], m[14], m[6], m[5], m[9], m[0], m[11], m[15], m[8], m[1])
+    round(mut v0, mut v1, mut v2, mut v3, mut v4, mut v5, mut v6, mut v7, mut v8, mut v9, mut v10, mut v11, mut v12, mut v13, mut v14, mut v15,
+        m[10], m[7], m[12], m[9], m[14], m[3], m[13], m[15], m[4], m[0], m[11], m[2], m[5], m[8], m[1], m[6])
+    round(mut v0, mut v1, mut v2, mut v3, mut v4, mut v5, mut v6, mut v7, mut v8, mut v9, mut v10, mut v11, mut v12, mut v13, mut v14, mut v15,
+        m[12], m[13], m[9], m[11], m[15], m[10], m[14], m[8], m[7], m[2], m[5], m[3], m[0], m[1], m[6], m[4])
+    round(mut v0, mut v1, mut v2, mut v3, mut v4, mut v5, mut v6, mut v7, mut v8, mut v9, mut v10, mut v11, mut v12, mut v13, mut v14, mut v15,
+        m[9], m[14], m[11], m[5], m[8], m[12], m[15], m[1], m[13], m[3], m[0], m[10], m[2], m[6], m[4], m[7])
+    round(mut v0, mut v1, mut v2, mut v3, mut v4, mut v5, mut v6, mut v7, mut v8, mut v9, mut v10, mut v11, mut v12, mut v13, mut v14, mut v15,
+        m[11], m[15], m[5], m[0], m[1], m[9], m[8], m[6], m[14], m[10], m[2], m[12], m[3], m[4], m[7], m[13])
+    [v0 ^ v8, v1 ^ v9, v2 ^ v10, v3 ^ v11, v4 ^ v12, v5 ^ v13, v6 ^ v14, v7 ^ v15,
+     v8 ^ cv[0], v9 ^ cv[1], v10 ^ cv[2], v11 ^ cv[3], v12 ^ cv[4], v13 ^ cv[5], v14 ^ cv[6], v15 ^ cv[7]]
+}
+
+/// Compresses four independent blocks at once, one in each lane.
+@overflow(wrap)
+fn compress4(cv: [simd<u32, 4>; 8], m: [simd<u32, 4>; 16], low: simd<u32, 4>, high: simd<u32, 4>, flags: u32) -> [simd<u32, 4>; 8] {
+    let v0 = cv[0]; let v1 = cv[1]; let v2 = cv[2]; let v3 = cv[3]
+    let v4 = cv[4]; let v5 = cv[5]; let v6 = cv[6]; let v7 = cv[7]
+    let v8 = std.simd.u32x4.splat(IV[0]); let v9 = std.simd.u32x4.splat(IV[1])
+    let v10 = std.simd.u32x4.splat(IV[2]); let v11 = std.simd.u32x4.splat(IV[3])
+    let v12 = low; let v13 = high; let v14 = std.simd.u32x4.splat(BLOCK32); let v15 = std.simd.u32x4.splat(flags)
+    round4(mut v0, mut v1, mut v2, mut v3, mut v4, mut v5, mut v6, mut v7, mut v8, mut v9, mut v10, mut v11, mut v12, mut v13, mut v14, mut v15,
+        m[0], m[1], m[2], m[3], m[4], m[5], m[6], m[7], m[8], m[9], m[10], m[11], m[12], m[13], m[14], m[15])
+    round4(mut v0, mut v1, mut v2, mut v3, mut v4, mut v5, mut v6, mut v7, mut v8, mut v9, mut v10, mut v11, mut v12, mut v13, mut v14, mut v15,
+        m[2], m[6], m[3], m[10], m[7], m[0], m[4], m[13], m[1], m[11], m[12], m[5], m[9], m[14], m[15], m[8])
+    round4(mut v0, mut v1, mut v2, mut v3, mut v4, mut v5, mut v6, mut v7, mut v8, mut v9, mut v10, mut v11, mut v12, mut v13, mut v14, mut v15,
+        m[3], m[4], m[10], m[12], m[13], m[2], m[7], m[14], m[6], m[5], m[9], m[0], m[11], m[15], m[8], m[1])
+    round4(mut v0, mut v1, mut v2, mut v3, mut v4, mut v5, mut v6, mut v7, mut v8, mut v9, mut v10, mut v11, mut v12, mut v13, mut v14, mut v15,
+        m[10], m[7], m[12], m[9], m[14], m[3], m[13], m[15], m[4], m[0], m[11], m[2], m[5], m[8], m[1], m[6])
+    round4(mut v0, mut v1, mut v2, mut v3, mut v4, mut v5, mut v6, mut v7, mut v8, mut v9, mut v10, mut v11, mut v12, mut v13, mut v14, mut v15,
+        m[12], m[13], m[9], m[11], m[15], m[10], m[14], m[8], m[7], m[2], m[5], m[3], m[0], m[1], m[6], m[4])
+    round4(mut v0, mut v1, mut v2, mut v3, mut v4, mut v5, mut v6, mut v7, mut v8, mut v9, mut v10, mut v11, mut v12, mut v13, mut v14, mut v15,
+        m[9], m[14], m[11], m[5], m[8], m[12], m[15], m[1], m[13], m[3], m[0], m[10], m[2], m[6], m[4], m[7])
+    round4(mut v0, mut v1, mut v2, mut v3, mut v4, mut v5, mut v6, mut v7, mut v8, mut v9, mut v10, mut v11, mut v12, mut v13, mut v14, mut v15,
+        m[11], m[15], m[5], m[0], m[1], m[9], m[8], m[6], m[14], m[10], m[2], m[12], m[3], m[4], m[7], m[13])
+    [v0 ^ v8, v1 ^ v9, v2 ^ v10, v3 ^ v11, v4 ^ v12, v5 ^ v13, v6 ^ v14, v7 ^ v15]
+}
+
+@inline(always)
+@overflow(wrap)
+fn mix(mut a: u32, mut b: u32, mut c: u32, mut d: u32, x: u32, y: u32) {
+    a = a + x + b
+    d = (d ^ a).rotate_right(16)
+    c = c + d
+    b = (b ^ c).rotate_right(12)
+    a = a + y + b
+    d = (d ^ a).rotate_right(8)
+    c = c + d
+    b = (b ^ c).rotate_right(7)
+}
+
+@inline(always)
+fn round(
+    mut v0: u32, mut v1: u32, mut v2: u32, mut v3: u32,
+    mut v4: u32, mut v5: u32, mut v6: u32, mut v7: u32,
+    mut v8: u32, mut v9: u32, mut v10: u32, mut v11: u32,
+    mut v12: u32, mut v13: u32, mut v14: u32, mut v15: u32,
+    m0: u32, m1: u32, m2: u32, m3: u32,
+    m4: u32, m5: u32, m6: u32, m7: u32,
+    m8: u32, m9: u32, m10: u32, m11: u32,
+    m12: u32, m13: u32, m14: u32, m15: u32,
+) {
+    mix(mut v0, mut v4, mut v8, mut v12, m0, m1)
+    mix(mut v1, mut v5, mut v9, mut v13, m2, m3)
+    mix(mut v2, mut v6, mut v10, mut v14, m4, m5)
+    mix(mut v3, mut v7, mut v11, mut v15, m6, m7)
+    mix(mut v0, mut v5, mut v10, mut v15, m8, m9)
+    mix(mut v1, mut v6, mut v11, mut v12, m10, m11)
+    mix(mut v2, mut v7, mut v8, mut v13, m12, m13)
+    mix(mut v3, mut v4, mut v9, mut v14, m14, m15)
+}
+
+@inline(always)
+@overflow(wrap)
+fn mix4(mut a: simd<u32, 4>, mut b: simd<u32, 4>, mut c: simd<u32, 4>, mut d: simd<u32, 4>, x: simd<u32, 4>, y: simd<u32, 4>) {
+    a = a + x + b
+    d = std.simd.u32x4.rotate_right(d ^ a, 16)
+    c = c + d
+    b = std.simd.u32x4.rotate_right(b ^ c, 12)
+    a = a + y + b
+    d = std.simd.u32x4.rotate_right(d ^ a, 8)
+    c = c + d
+    b = std.simd.u32x4.rotate_right(b ^ c, 7)
+}
+
+@inline(always)
+fn round4(
+    mut v0: simd<u32, 4>, mut v1: simd<u32, 4>, mut v2: simd<u32, 4>, mut v3: simd<u32, 4>,
+    mut v4: simd<u32, 4>, mut v5: simd<u32, 4>, mut v6: simd<u32, 4>, mut v7: simd<u32, 4>,
+    mut v8: simd<u32, 4>, mut v9: simd<u32, 4>, mut v10: simd<u32, 4>, mut v11: simd<u32, 4>,
+    mut v12: simd<u32, 4>, mut v13: simd<u32, 4>, mut v14: simd<u32, 4>, mut v15: simd<u32, 4>,
+    m0: simd<u32, 4>, m1: simd<u32, 4>, m2: simd<u32, 4>, m3: simd<u32, 4>,
+    m4: simd<u32, 4>, m5: simd<u32, 4>, m6: simd<u32, 4>, m7: simd<u32, 4>,
+    m8: simd<u32, 4>, m9: simd<u32, 4>, m10: simd<u32, 4>, m11: simd<u32, 4>,
+    m12: simd<u32, 4>, m13: simd<u32, 4>, m14: simd<u32, 4>, m15: simd<u32, 4>,
+) {
+    mix4(mut v0, mut v4, mut v8, mut v12, m0, m1)
+    mix4(mut v1, mut v5, mut v9, mut v13, m2, m3)
+    mix4(mut v2, mut v6, mut v10, mut v14, m4, m5)
+    mix4(mut v3, mut v7, mut v11, mut v15, m6, m7)
+    mix4(mut v0, mut v5, mut v10, mut v15, m8, m9)
+    mix4(mut v1, mut v6, mut v11, mut v12, m10, m11)
+    mix4(mut v2, mut v7, mut v8, mut v13, m12, m13)
+    mix4(mut v3, mut v4, mut v9, mut v14, m14, m15)
+}
