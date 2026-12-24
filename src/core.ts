@@ -15,6 +15,7 @@ type Exports = {
     size: number,
     input: number,
     length: number,
+    more: number,
   ): void;
   finish(
     state: number,
@@ -97,6 +98,7 @@ export class Core {
         BLOCK,
         this.#buffer,
         part.length,
+        +(at + BUFFER < data.length),
       );
     }
   }

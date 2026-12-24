@@ -27,33 +27,33 @@ fn compress(cv: [u32; 8], m: [u32; 16], counter: u64, length: u32, flags: u32) -
 
 /// `compress4` for everything but the hot loop, so that the code is not copied there too.
 @inline(never)
-fn shared4(cv: [simd<u32, 4>; 8], m: [simd<u32, 4>; 16], low: simd<u32, 4>, high: simd<u32, 4>, flags: u32) -> [simd<u32, 4>; 8] {
-    compress4(cv, m, low, high, flags)
+fn shared4(cv: [simd<u32, 4>; 8], m: [simd<u32, 4>; 16], low: simd<u32, 4>, high: simd<u32, 4>, flags: u32, turns: [simd<u8, 16>; 2]) -> [simd<u32, 4>; 8] {
+    compress4(cv, m, low, high, flags, turns)
 }
 
 /// Compresses four independent blocks at once, one in each lane.
 @inline(always)
 @overflow(wrap)
-fn compress4(cv: [simd<u32, 4>; 8], m: [simd<u32, 4>; 16], low: simd<u32, 4>, high: simd<u32, 4>, flags: u32) -> [simd<u32, 4>; 8] {
+fn compress4(cv: [simd<u32, 4>; 8], m: [simd<u32, 4>; 16], low: simd<u32, 4>, high: simd<u32, 4>, flags: u32, turns: [simd<u8, 16>; 2]) -> [simd<u32, 4>; 8] {
     let v0 = cv[0]; let v1 = cv[1]; let v2 = cv[2]; let v3 = cv[3]
     let v4 = cv[4]; let v5 = cv[5]; let v6 = cv[6]; let v7 = cv[7]
     let v8 = std.simd.u32x4.splat(IV[0]); let v9 = std.simd.u32x4.splat(IV[1])
     let v10 = std.simd.u32x4.splat(IV[2]); let v11 = std.simd.u32x4.splat(IV[3])
     let v12 = low; let v13 = high; let v14 = std.simd.u32x4.splat(BLOCK32); let v15 = std.simd.u32x4.splat(flags)
     round4(mut v0, mut v1, mut v2, mut v3, mut v4, mut v5, mut v6, mut v7, mut v8, mut v9, mut v10, mut v11, mut v12, mut v13, mut v14, mut v15,
-        m[0], m[1], m[2], m[3], m[4], m[5], m[6], m[7], m[8], m[9], m[10], m[11], m[12], m[13], m[14], m[15])
+        m[0], m[1], m[2], m[3], m[4], m[5], m[6], m[7], m[8], m[9], m[10], m[11], m[12], m[13], m[14], m[15], turns)
     round4(mut v0, mut v1, mut v2, mut v3, mut v4, mut v5, mut v6, mut v7, mut v8, mut v9, mut v10, mut v11, mut v12, mut v13, mut v14, mut v15,
-        m[2], m[6], m[3], m[10], m[7], m[0], m[4], m[13], m[1], m[11], m[12], m[5], m[9], m[14], m[15], m[8])
+        m[2], m[6], m[3], m[10], m[7], m[0], m[4], m[13], m[1], m[11], m[12], m[5], m[9], m[14], m[15], m[8], turns)
     round4(mut v0, mut v1, mut v2, mut v3, mut v4, mut v5, mut v6, mut v7, mut v8, mut v9, mut v10, mut v11, mut v12, mut v13, mut v14, mut v15,
-        m[3], m[4], m[10], m[12], m[13], m[2], m[7], m[14], m[6], m[5], m[9], m[0], m[11], m[15], m[8], m[1])
+        m[3], m[4], m[10], m[12], m[13], m[2], m[7], m[14], m[6], m[5], m[9], m[0], m[11], m[15], m[8], m[1], turns)
     round4(mut v0, mut v1, mut v2, mut v3, mut v4, mut v5, mut v6, mut v7, mut v8, mut v9, mut v10, mut v11, mut v12, mut v13, mut v14, mut v15,
-        m[10], m[7], m[12], m[9], m[14], m[3], m[13], m[15], m[4], m[0], m[11], m[2], m[5], m[8], m[1], m[6])
+        m[10], m[7], m[12], m[9], m[14], m[3], m[13], m[15], m[4], m[0], m[11], m[2], m[5], m[8], m[1], m[6], turns)
     round4(mut v0, mut v1, mut v2, mut v3, mut v4, mut v5, mut v6, mut v7, mut v8, mut v9, mut v10, mut v11, mut v12, mut v13, mut v14, mut v15,
-        m[12], m[13], m[9], m[11], m[15], m[10], m[14], m[8], m[7], m[2], m[5], m[3], m[0], m[1], m[6], m[4])
+        m[12], m[13], m[9], m[11], m[15], m[10], m[14], m[8], m[7], m[2], m[5], m[3], m[0], m[1], m[6], m[4], turns)
     round4(mut v0, mut v1, mut v2, mut v3, mut v4, mut v5, mut v6, mut v7, mut v8, mut v9, mut v10, mut v11, mut v12, mut v13, mut v14, mut v15,
-        m[9], m[14], m[11], m[5], m[8], m[12], m[15], m[1], m[13], m[3], m[0], m[10], m[2], m[6], m[4], m[7])
+        m[9], m[14], m[11], m[5], m[8], m[12], m[15], m[1], m[13], m[3], m[0], m[10], m[2], m[6], m[4], m[7], turns)
     round4(mut v0, mut v1, mut v2, mut v3, mut v4, mut v5, mut v6, mut v7, mut v8, mut v9, mut v10, mut v11, mut v12, mut v13, mut v14, mut v15,
-        m[11], m[15], m[5], m[0], m[1], m[9], m[8], m[6], m[14], m[10], m[2], m[12], m[3], m[4], m[7], m[13])
+        m[11], m[15], m[5], m[0], m[1], m[9], m[8], m[6], m[14], m[10], m[2], m[12], m[3], m[4], m[7], m[13], turns)
     [v0 ^ v8, v1 ^ v9, v2 ^ v10, v3 ^ v11, v4 ^ v12, v5 ^ v13, v6 ^ v14, v7 ^ v15]
 }
 
@@ -93,24 +93,25 @@ fn round(
 
 @inline(always)
 @overflow(wrap)
-fn mix4(mut a: simd<u32, 4>, mut b: simd<u32, 4>, mut c: simd<u32, 4>, mut d: simd<u32, 4>, x: simd<u32, 4>, y: simd<u32, 4>) {
+fn mix4(mut a: simd<u32, 4>, mut b: simd<u32, 4>, mut c: simd<u32, 4>, mut d: simd<u32, 4>, x: simd<u32, 4>, y: simd<u32, 4>, turns: [simd<u8, 16>; 2]) {
     a = a + x + b
-    d = swap(d ^ a)
+    d = turn(d ^ a, turns[0])
     c = c + d
     b = std.simd.u32x4.rotate_right(b ^ c, 12)
     a = a + y + b
-    d = std.simd.u32x4.rotate_right(d ^ a, 8)
+    d = turn(d ^ a, turns[1])
     c = c + d
     b = std.simd.u32x4.rotate_right(b ^ c, 7)
 }
 
-/// Rotates by 16 bits. Wasm has no rotate, and this shuffle is faster than two shifts and an or.
+/// Moves the bytes of each lane, which is a rotation. It is faster than two shifts and an or.
 @inline(always)
-fn swap(v: simd<u32, 4>) -> simd<u32, 4> {
-    let x = std.simd.u8x16.to_array(to_bytes(v))
-    from_bytes(std.simd.u8x16.from_array([
-        x[2], x[3], x[0], x[1], x[6], x[7], x[4], x[5], x[10], x[11], x[8], x[9], x[14], x[15], x[12], x[13],
-    ]))
+fn turn(v: simd<u32, 4>, order: simd<u8, 16>) -> simd<u32, 4> { from_bytes(std.simd.u8x16.swizzle(to_bytes(v), order)) }
+
+/// Repeats the byte order of the first lane in all four.
+@overflow(wrap)
+fn order(lane: u32) -> simd<u8, 16> {
+    to_bytes(std.simd.u32x4.splat(lane) + std.simd.u32x4.from_array([0, 0x04040404, 0x08080808, 0x0c0c0c0c]))
 }
 
 @inline(always)
@@ -136,14 +137,14 @@ fn round4(
     m0: simd<u32, 4>, m1: simd<u32, 4>, m2: simd<u32, 4>, m3: simd<u32, 4>,
     m4: simd<u32, 4>, m5: simd<u32, 4>, m6: simd<u32, 4>, m7: simd<u32, 4>,
     m8: simd<u32, 4>, m9: simd<u32, 4>, m10: simd<u32, 4>, m11: simd<u32, 4>,
-    m12: simd<u32, 4>, m13: simd<u32, 4>, m14: simd<u32, 4>, m15: simd<u32, 4>,
+    m12: simd<u32, 4>, m13: simd<u32, 4>, m14: simd<u32, 4>, m15: simd<u32, 4>, turns: [simd<u8, 16>; 2],
 ) {
-    mix4(mut v0, mut v4, mut v8, mut v12, m0, m1)
-    mix4(mut v1, mut v5, mut v9, mut v13, m2, m3)
-    mix4(mut v2, mut v6, mut v10, mut v14, m4, m5)
-    mix4(mut v3, mut v7, mut v11, mut v15, m6, m7)
-    mix4(mut v0, mut v5, mut v10, mut v15, m8, m9)
-    mix4(mut v1, mut v6, mut v11, mut v12, m10, m11)
-    mix4(mut v2, mut v7, mut v8, mut v13, m12, m13)
-    mix4(mut v3, mut v4, mut v9, mut v14, m14, m15)
+    mix4(mut v0, mut v4, mut v8, mut v12, m0, m1, turns)
+    mix4(mut v1, mut v5, mut v9, mut v13, m2, m3, turns)
+    mix4(mut v2, mut v6, mut v10, mut v14, m4, m5, turns)
+    mix4(mut v3, mut v7, mut v11, mut v15, m6, m7, turns)
+    mix4(mut v0, mut v5, mut v10, mut v15, m8, m9, turns)
+    mix4(mut v1, mut v6, mut v11, mut v12, m10, m11, turns)
+    mix4(mut v2, mut v7, mut v8, mut v13, m12, m13, turns)
+    mix4(mut v3, mut v4, mut v9, mut v14, m14, m15, turns)
 }

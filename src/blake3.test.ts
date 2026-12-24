@@ -21,8 +21,10 @@ for (let { input_len: size, ...want } of vectors.cases) {
 }
 
 test("every size near a boundary", () => {
-  let data = input(70_000);
-  for (let chunks of [0, 1, 2, 3, 4, 5, 8, 15, 16, 17, 20, 32, 33, 48, 64, 65])
+  let data = input(140_000);
+  for (let chunks of [
+    0, 1, 2, 3, 4, 5, 8, 9, 15, 16, 17, 20, 32, 33, 48, 64, 65, 128, 129,
+  ])
     for (let extra of [-65, -64, -63, -1, 0, 1, 63, 64, 65]) {
       let part = data.subarray(0, Math.max(0, chunks * 1024 + extra));
       expect(blake3.hash(part).toHex()).toBe(noble(part).toHex());

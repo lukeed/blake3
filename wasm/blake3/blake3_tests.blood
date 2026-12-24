@@ -8,7 +8,7 @@ test "matches the standard library" {
         let block: [u8; 64] = [0; 64]
         let out: [u8; 32] = [0; 32]
         start(mut state, [], 0)
-        if size > 0 { update(mut state, mut block, data[0..size]) }
+        if size > 0 { update(mut state, mut block, data[0..size], 0) }
         finish(state, block, mut out, 0)
         assert out == std.hash.blake3(data[0..size])
         if size <= 1024 {
