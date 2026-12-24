@@ -1,6 +1,6 @@
 {
   "name": "@lukeed/blake3",
-  "version": "0.1.0",
+  "version": "0.1.1",
   "description": "Fast BLAKE3 hashing in WebAssembly, for browsers and edge runtimes.",
   "type": "module",
   "sideEffects": false,
