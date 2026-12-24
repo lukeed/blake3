@@ -25,7 +25,14 @@ fn compress(cv: [u32; 8], m: [u32; 16], counter: u64, length: u32, flags: u32) -
      v8 ^ cv[0], v9 ^ cv[1], v10 ^ cv[2], v11 ^ cv[3], v12 ^ cv[4], v13 ^ cv[5], v14 ^ cv[6], v15 ^ cv[7]]
 }
 
+/// `compress4` for everything but the hot loop, so that the code is not copied there too.
+@inline(never)
+fn shared4(cv: [simd<u32, 4>; 8], m: [simd<u32, 4>; 16], low: simd<u32, 4>, high: simd<u32, 4>, flags: u32) -> [simd<u32, 4>; 8] {
+    compress4(cv, m, low, high, flags)
+}
+
 /// Compresses four independent blocks at once, one in each lane.
+@inline(always)
 @overflow(wrap)
 fn compress4(cv: [simd<u32, 4>; 8], m: [simd<u32, 4>; 16], low: simd<u32, 4>, high: simd<u32, 4>, flags: u32) -> [simd<u32, 4>; 8] {
     let v0 = cv[0]; let v1 = cv[1]; let v2 = cv[2]; let v3 = cv[3]
@@ -88,13 +95,36 @@ fn round(
 @overflow(wrap)
 fn mix4(mut a: simd<u32, 4>, mut b: simd<u32, 4>, mut c: simd<u32, 4>, mut d: simd<u32, 4>, x: simd<u32, 4>, y: simd<u32, 4>) {
     a = a + x + b
-    d = std.simd.u32x4.rotate_right(d ^ a, 16)
+    d = swap(d ^ a)
     c = c + d
     b = std.simd.u32x4.rotate_right(b ^ c, 12)
     a = a + y + b
     d = std.simd.u32x4.rotate_right(d ^ a, 8)
     c = c + d
     b = std.simd.u32x4.rotate_right(b ^ c, 7)
+}
+
+/// Rotates by 16 bits. Wasm has no rotate, and this shuffle is faster than two shifts and an or.
+@inline(always)
+fn swap(v: simd<u32, 4>) -> simd<u32, 4> {
+    let x = std.simd.u8x16.to_array(to_bytes(v))
+    from_bytes(std.simd.u8x16.from_array([
+        x[2], x[3], x[0], x[1], x[6], x[7], x[4], x[5], x[10], x[11], x[8], x[9], x[14], x[15], x[12], x[13],
+    ]))
+}
+
+@inline(always)
+fn to_bytes(v: simd<u32, 4>) -> simd<u8, 16> {
+    let bytes: [u8; 16] = [0; 16]
+    std.simd.u32x4.store(v, mut bytes, 0)
+    std.simd.u8x16.load(bytes, 0)
+}
+
+@inline(always)
+fn from_bytes(v: simd<u8, 16>) -> simd<u32, 4> {
+    let bytes: [u8; 16] = [0; 16]
+    std.simd.u8x16.store(v, mut bytes, 0)
+    std.simd.u32x4.load(bytes, 0)
 }
 
 @inline(always)
