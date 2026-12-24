@@ -12,6 +12,7 @@ let rows = await run({
   data: await read("../data.bin"),
   blake3: await compile("blake3"),
   rust: await compile("blake3-wasm"),
+  rs: await compile("blake3-wasm-rs"),
   extra: await wasm(),
 });
 console.log(JSON.stringify(rows));

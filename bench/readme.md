@@ -38,7 +38,7 @@ One plain hash with a 32-byte output, for inputs of 64 B, 1 KB, 4 KB, 16 KB & 1 
 
 ## What's compared
 
-- **JavaScript:** [@noble/hashes](https://github.com/paulmillr/noble-hashes), [blake3-wasm](https://github.com/connor4312/blake3), [blake3-jit](https://www.npmjs.com/package/blake3-jit) & [hash-wasm](https://github.com/Daninet/hash-wasm).
+- **JavaScript:** [@noble/hashes](https://github.com/paulmillr/noble-hashes), [blake3-wasm](https://github.com/connor4312/blake3), [blake3-wasm-rs](https://github.com/UneBaguette/blake3.wasm), [blake3-jit](https://www.npmjs.com/package/blake3-jit) & [hash-wasm](https://github.com/Daninet/hash-wasm).
 - **WebCrypto SHA-256** is a different hash. It's there because it's the built-in choice.
 - **Blood:** the BLAKE3 in Blood's standard library, compiled to native code.
 - **Rust:** the [official crate](https://github.com/BLAKE3-team/BLAKE3), with its assembly.

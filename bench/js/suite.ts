@@ -1,6 +1,7 @@
 import { blake3 as noble } from "@noble/hashes/blake3.js";
 import * as jit from "blake3-jit";
 import start, * as rust from "blake3-wasm/dist/wasm/web/blake3_js.js";
+import load, * as rs from "blake3-wasm-rs";
 
 import { Blake3 } from "../../dist/blake3.js";
 
@@ -20,6 +21,7 @@ export type Input = {
   data: Data;
   blake3: WebAssembly.Module;
   rust: WebAssembly.Module;
+  rs: WebAssembly.Module;
   extra?: Record<string, Hash>;
   now?: () => Promise<number>;
 };
@@ -37,6 +39,7 @@ export async function run(input: Input): Promise<Row[]> {
   let { data, extra, now = async () => performance.now() } = input;
   let blake3 = new Blake3(input.blake3);
   await start(input.rust);
+  await load({ module_or_path: input.rs });
   let libraries: Record<string, Hash> = {
     "@lukeed/blake3": (data) => blake3.hash(data),
     "@noble/hashes": (data) => noble(data),
@@ -45,6 +48,7 @@ export async function run(input: Input): Promise<Row[]> {
       rust.hash(data, output);
       return output;
     },
+    "blake3-wasm-rs": (data) => rs.hash(data),
     "blake3-jit": (data) => jit.hash(data),
     ...extra,
     "WebCrypto SHA-256": async (data) =>

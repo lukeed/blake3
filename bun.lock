@@ -16,6 +16,7 @@
         "@noble/hashes": "2.5.1",
         "blake3-jit": "1.1.1",
         "blake3-wasm": "2.1.5",
+        "blake3-wasm-rs": "0.6.7",
         "hash-wasm": "4.13.0",
       },
       "devDependencies": {
@@ -96,6 +97,8 @@
     "blake3-jit": ["blake3-jit@1.1.1", "", {}, "sha512-RMR8UTrdhjv9SpR9AtNMqIakyJUKkqj+qj05IA8kRjStJPzNYu4s6PW/RUVd88xiUI1df2gDwA/JGjj/3Ce8eA=="],
 
     "blake3-wasm": ["blake3-wasm@2.1.5", "", {}, "sha512-F1+K8EbfOZE49dtoPtmxUQrpXaBIl3ICvasLh+nJta0xkz+9kF/7uet9fLnwKqhDrmj6g+6K3Tw9yQPUg2ka5g=="],
+
+    "blake3-wasm-rs": ["blake3-wasm-rs@0.6.7", "", {}, "sha512-N7SY6XCJduXfdW7Hy3theWV+9kcLrcoxH0GigrspIvyyzw7ithgIaoWCHKk3cUSdNein9DSPvTc6H52d6nmy/g=="],
 
     "bump": ["bump@1.2.0", "", { "dependencies": { "@lukeed/jsonc": "^1.0.0" }, "bin": { "bump": "bin.js" } }, "sha512-zpoCzacnfBmij7bZVqbhMLrt4L5BvRqbYHu6ovvvhYiaowrQs+Hkzg8sa1vI+WB0wT2a9AWVY51h+DI8Sg/iqw=="],
 

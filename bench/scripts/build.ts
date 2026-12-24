@@ -16,6 +16,7 @@ let result = await Bun.build({
 if (!result.success) throw new AggregateError(result.logs);
 await $`cp ../dist/blake3.wasm out/js/blake3.wasm`;
 await $`cp node_modules/blake3-wasm/dist/wasm/web/blake3_js_bg.wasm out/js/blake3-wasm.wasm`;
+await $`cp node_modules/blake3-wasm-rs/blake3_wasm_rs_bg.wasm out/js/blake3-wasm-rs.wasm`;
 
 await $`go build -o ../out/bin/go .`.cwd(join(ROOT, "go"));
 await $`cargo build --release --locked --target-dir ../out/rust`.cwd(

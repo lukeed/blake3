@@ -7,6 +7,7 @@ const config :Workerd.Config = (
         (name = "worker", esModule = embed "../out/js/worker.js"),
         (name = "./blake3.wasm", wasm = embed "../out/js/blake3.wasm"),
         (name = "./blake3-wasm.wasm", wasm = embed "../out/js/blake3-wasm.wasm"),
+        (name = "./blake3-wasm-rs.wasm", wasm = embed "../out/js/blake3-wasm-rs.wasm"),
       ],
       compatibilityDate = "2026-06-01",
       globalOutbound = "local",
